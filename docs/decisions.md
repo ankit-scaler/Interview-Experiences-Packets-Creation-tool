@@ -47,3 +47,8 @@
 ## 2026-11-18 — Sections rail: stepper (option 2 of `design/rail-options.html`)
 - **Why:** inactive items were dim grey and the current one a faint tint, so the rail blended into the content. Chose the grouped stepper (Prepare / Rounds, connected nodes: check = finished, pie = started, hollow = not started, glowing = current, full-strength labels). Rejected: panel with solid fill (doesn't show progress as clearly), tiles (needs a summary line per section and more room).
 - Phone keeps the swipe row; current item gets an accent border + tint. Add-Ons node stays hollow (nothing tracks it). "Start here" tag shows on the Kit until it has been scrolled at all.
+
+## 2026-11-30 — Pull new questions: "From sheet" vs "Sheet + web"
+- **Two buttons, not a dropdown.** Why: no menu component exists; avoids a new one. Rejected: dropdown menu.
+- **Mode is saved to `Packet.sourceMode`** by `/regenerate` (body `{ mode }`), not stored on the job. Why: no migration; creation re-runs already update it. Not changed while a job is active. Tradeoff: last pull's choice becomes the packet's mode.
+- **Sheet pull skips web research + JD spillover only**; scope filter, readability, dedupe/merge and round naming still use the LLM on new rows. Why: keeps the same quality checks as creation. Rejected: skipping all LLM steps for true $0 (raw sheet text, no LLM dedupe).

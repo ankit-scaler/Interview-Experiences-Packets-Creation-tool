@@ -535,7 +535,10 @@ export async function runStep(jobId: string): Promise<JobStep> {
       case "JD_SPILLOVER": {
         const draftRounds = scratch.draftRounds ?? [];
         let jdSummary = scratch.jdSummary ?? "";
-        if (packet.jdText && hasLlm()) {
+        // "Pull from sheet" skips JD spillover (an LLM call) to keep the pull cheap.
+        const sheetOnlyPull = job.kind === "APPEND" && packet.sourceMode === "SHEET_ONLY";
+        if (sheetOnlyPull) await log(job, "Sheet-only pull: JD spillover skipped.");
+        if (packet.jdText && hasLlm() && !sheetOnlyPull) {
           const covered = dedupeStrings([
             ...(scratch.coveredTopics ?? []),
             ...draftRounds.flatMap((r) => r.questions.slice(0, 3).map((q) => q.text.slice(0, 80))),

@@ -226,26 +226,35 @@ export function PacketEditor({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <CopyLinkButton url={learnerUrl} disabled={status !== "PUBLISHED"} />
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy !== null}
-            loading={busy === "regen"}
-            onClick={() =>
-              run("regen", async () => {
-                try {
-                  await api(`/api/packets/${packet.id}/regenerate`, "POST");
-                } finally {
-                  // Refresh either way: on success to pick up the new job, on
-                  // failure so a since-deleted packet resolves to a 404 page.
-                  router.refresh();
-                }
-              })
-            }
-          >
-            <RefreshCw className="h-4 w-4" />
-            Pull new questions
-          </Button>
+          {(
+            [
+              ["SHEET_ONLY", "Pull from sheet", "Sheet rows only. No web research or JD spillover (lower cost)."],
+              ["SHEET_PLUS_WEB", "Pull sheet + web", "Sheet rows plus web research and JD spillover."],
+            ] as const
+          ).map(([mode, label, title]) => (
+            <Button
+              key={mode}
+              variant="outline"
+              size="sm"
+              title={title}
+              disabled={busy !== null}
+              loading={busy === `regen-${mode}`}
+              onClick={() =>
+                run(`regen-${mode}`, async () => {
+                  try {
+                    await api(`/api/packets/${packet.id}/regenerate`, "POST", { mode });
+                  } finally {
+                    // Refresh either way: on success to pick up the new job, on
+                    // failure so a since-deleted packet resolves to a 404 page.
+                    router.refresh();
+                  }
+                })
+              }
+            >
+              <RefreshCw className="h-4 w-4" />
+              {label}
+            </Button>
+          ))}
           {canOverrideCost && (
             <Button
               variant={allowHigherCost ? "secondary" : "outline"}

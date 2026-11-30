@@ -207,7 +207,10 @@ as a Vercel build step.
   Google-Sheet rows are cached per track (a free, no-LLM cache): "Create packet"
   reuses the snapshot (refreshed nightly by cron), "Pull new questions" always
   re-fetches. LLM tokens are spent once per question at creation, and on "Pull new
-  questions" only for rows documented since last time.
+  questions" only for rows documented since last time. "Pull from sheet" skips web
+  research and JD spillover (scope filter, readability, dedupe and round naming still
+  run on new rows); "Pull sheet + web" runs everything. The choice is saved as the
+  packet's source mode.
 - **Reads** are counted once per learner per day (first-read and last-read dates are
   kept). **Feedback** is one editable submission per learner per packet.
 - Admin = any `@scaler.com` Google account (`ADMIN_EMAIL_DOMAIN`). Everyone else is a
