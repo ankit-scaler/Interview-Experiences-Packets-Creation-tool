@@ -37,4 +37,10 @@ export const ACTION_LABEL: Record<AdminAction, string> = {
   QUESTION_DELETED: "Removed question",
   PACKET_RESET: "Reset packet",
   PREP_EDITED: "Edited Preparatory Kit",
+  PROGRAM_BLENDED: "Added program to packet",
 };
+
+/** "DS / ML" or "DS / ML + AI / ML" for a packet with blended programs. */
+export function tracksLabel(track: Track, extra: readonly Track[] = []): string {
+  return [track, ...extra.filter((t) => t !== track)].map((t) => TRACK_LABEL[t]).join(" + ");
+}

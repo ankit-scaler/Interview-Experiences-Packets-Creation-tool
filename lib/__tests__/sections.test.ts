@@ -89,6 +89,7 @@ describe("packetResetData", () => {
     expect(packetResetData(false)).toEqual({
       jdSummary: null,
       lastSheetRowDate: null,
+      extraWatermarks: {},
       lastGeneratedAt: null,
       status: "DRAFT",
     });

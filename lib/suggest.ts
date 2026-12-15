@@ -30,7 +30,8 @@ export async function getSuggestions(track: Track): Promise<SuggestPayload> {
   const [rows, packets] = await Promise.all([
     getRepoRows(track).catch(() => []),
     db.packet.findMany({
-      where: { track },
+      // Include packets this program was blended into.
+      where: { OR: [{ track }, { extraTracks: { has: track } }] },
       select: {
         company: true,
         role: true,

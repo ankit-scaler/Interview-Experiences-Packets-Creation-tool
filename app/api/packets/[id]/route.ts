@@ -4,10 +4,13 @@ import { db } from "@/lib/db";
 import { activityPacket, logActivity } from "@/lib/activity";
 import { ADDONS_MAX, normalizeAddOns } from "@/lib/sections";
 import { PREP_MAX, normalizePrep } from "@/lib/prep";
+import { packetTracks, planRename } from "@/lib/programs";
 
 export const runtime = "nodejs";
 
 const Patch = z.object({
+  company: z.string().trim().min(2).max(120).optional(),
+  role: z.string().trim().min(2).max(120).optional(),
   stack: z.string().max(120).nullable().optional(),
   addOns: z.string().max(ADDONS_MAX).nullable().optional(),
   prepMaterial: z.string().max(PREP_MAX).nullable().optional(),
@@ -31,9 +34,63 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const parsed = Patch.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return apiError(parsed.error.issues[0]?.message ?? "Invalid input");
-  const { rounds, ...packetFields } = parsed.data;
+  const { rounds, company, role, ...packetFields } = parsed.data;
   if (packetFields.addOns !== undefined) packetFields.addOns = normalizeAddOns(packetFields.addOns);
   if (packetFields.prepMaterial !== undefined) packetFields.prepMaterial = normalizePrep(packetFields.prepMaterial);
+
+  // Rename: company and/or role. The learner link (slug) is deliberately left alone.
+  let renamed: string | null = null;
+  if (company !== undefined || role !== undefined) {
+    const current = await db.packet.findUnique({ where: { id: params.id } });
+    if (!current) return apiError("Packet not found.", 404);
+    const next = { company: company ?? current.company, role: role ?? current.role };
+    const plan = planRename(current, next);
+    if (!plan.companyNorm || !plan.roleNorm) return apiError("Enter a real company and role name.");
+
+    if (next.company !== current.company || next.role !== current.role) {
+      // Another packet with the same company + role + YOE that shares a program would be a duplicate.
+      const tracks = packetTracks(current);
+      const clash = await db.packet.findFirst({
+        where: {
+          id: { not: current.id },
+          companyNorm: plan.companyNorm,
+          roleNorm: plan.roleNorm,
+          yoeBucket: current.yoeBucket,
+          OR: [{ track: { in: tracks } }, { extraTracks: { hasSome: tracks } }],
+        },
+        select: { id: true, company: true, role: true },
+      });
+      if (clash) {
+        return json(
+          {
+            error: `A packet for ${clash.company} — ${clash.role} already exists with this program and experience level.`,
+            packetId: clash.id,
+          },
+          409,
+        );
+      }
+      try {
+        await db.packet.update({
+          where: { id: current.id },
+          data: {
+            company: next.company,
+            role: next.role,
+            companyNorm: plan.companyNorm,
+            roleNorm: plan.roleNorm,
+            // Matching the sheet by a different name: let the next pull rescan it
+            // (the duplicate check keeps already-present questions out).
+            ...(plan.normsChanged ? { lastSheetRowDate: null, extraWatermarks: {} } : {}),
+          },
+        });
+      } catch (err) {
+        if ((err as { code?: string }).code === "P2002") {
+          return apiError("A packet with that company, role, program and experience level already exists.", 409);
+        }
+        throw err;
+      }
+      renamed = `name: "${current.company} — ${current.role}" → "${next.company} — ${next.role}"`;
+    }
+  }
 
   if (Object.keys(packetFields).length) {
     await db.packet.update({ where: { id: params.id }, data: packetFields });
@@ -51,6 +108,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
 
   const { prepMaterial, ...otherFields } = packetFields;
   const changed = [
+    ...(renamed ? [renamed] : []),
     ...Object.keys(otherFields),
     ...(rounds?.length ? [`${rounds.length} round${rounds.length === 1 ? "" : "s"}`] : []),
   ];

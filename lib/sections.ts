@@ -48,12 +48,15 @@ export function packetResetData(clearAddOns: boolean) {
   return {
     jdSummary: null,
     lastSheetRowDate: null,
+    // Blended programs stay attached; their watermarks restart with the packet.
+    extraWatermarks: {},
     lastGeneratedAt: null,
     status: "DRAFT" as const,
     ...(clearAddOns ? { addOns: null } : {}),
   } as {
     jdSummary: null;
     lastSheetRowDate: null;
+    extraWatermarks: Record<string, never>;
     lastGeneratedAt: null;
     status: "DRAFT";
     addOns?: null;

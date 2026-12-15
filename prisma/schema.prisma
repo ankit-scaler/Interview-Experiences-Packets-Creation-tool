@@ -120,6 +120,10 @@ model Packet {
   status          PacketStatus @default(DRAFT)
   lifetimeCostUsd Float        @default(0)
   lastSheetRowDate DateTime?
+  // Programs blended in after creation (same company + role). Pulls read their
+  // sheet tabs too; `extraWatermarks` is { [Track]: epoch ms } of the last row seen.
+  extraTracks     Track[]      @default([])
+  extraWatermarks Json         @default("{}")
   createdById     String
   createdBy       User         @relation("PacketCreatedBy", fields: [createdById], references: [id])
   createdAt       DateTime     @default(now())
@@ -409,6 +413,7 @@ enum AdminAction {
   QUESTION_DELETED
   PACKET_RESET
   PREP_EDITED
+  PROGRAM_BLENDED
 }
 
 /**

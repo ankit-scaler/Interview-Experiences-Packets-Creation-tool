@@ -18,6 +18,19 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Combobox } from "@/components/combobox";
 import { normalizeCompany, normalizeRole } from "@/lib/normalize";
+import { TRACK_LABEL, YOE_LABEL, tracksLabel } from "@/lib/labels";
+import type { Track, YoeBucket } from "@prisma/client";
+
+interface ProgramMatch {
+  id: string;
+  company: string;
+  role: string;
+  track: Track;
+  extraTracks: Track[];
+  yoeBucket: YoeBucket;
+  status: "DRAFT" | "PUBLISHED";
+  questionCount: number;
+}
 
 interface Suggest {
   companies: { company: string; companyNorm: string; roles: string[] }[];
@@ -124,17 +137,14 @@ export function CreateForm({ llmReady, sheetsReady }: { llmReady: boolean; sheet
     }
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.track) {
-      setError("Pick a track to continue.");
-      return;
-    }
-    if (form.sourceMode === "SHEET_PLUS_WEB" && sources.length === 0) {
-      setError("Pick at least one web source, or switch to Sheet only.");
-      return;
-    }
+  // Packets with the same company + role under another program, returned by the
+  // server instead of creating a near-duplicate. `pending` = which choice is running.
+  const [programMatches, setProgramMatches] = useState<ProgramMatch[] | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+
+  async function send(resolve?: { action: "create" } | { action: "blend"; packetId: string }) {
     setBusy(true);
+    setPending(resolve ? (resolve.action === "blend" ? resolve.packetId : "create") : null);
     setError(null);
     try {
       const res = await fetch("/api/packets", {
@@ -146,16 +156,43 @@ export function CreateForm({ llmReady, sheetsReady }: { llmReady: boolean; sheet
           stack: form.stack || undefined,
           jdText: jdText || undefined,
           jdFileName: jdFileName || undefined,
+          resolve,
         }),
       });
       const data = await res.json();
+      if (res.status === 409 && data.code === "PROGRAM_MATCH") {
+        setProgramMatches(data.matches);
+        setBusy(false);
+        setPending(null);
+        return;
+      }
       if (!res.ok) throw new Error(data.error || "Failed to create packet");
-      router.push(`/packets/${data.packetId}?job=${data.jobId}${data.created ? "" : "&append=1"}`);
+      if (data.blended) router.push(`/packets/${data.packetId}`);
+      else router.push(`/packets/${data.packetId}?job=${data.jobId}${data.created ? "" : "&append=1"}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
       setBusy(false);
+      setPending(null);
     }
   }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.track) {
+      setError("Pick a track to continue.");
+      return;
+    }
+    if (form.sourceMode === "SHEET_PLUS_WEB" && sources.length === 0) {
+      setError("Pick at least one web source, or switch to Sheet only.");
+      return;
+    }
+    await send();
+  }
+
+  // Any change to program / company / role / YOE invalidates the offered matches.
+  useEffect(() => {
+    setProgramMatches(null);
+  }, [form.track, form.company, form.role, form.yoeBucket]);
 
   return (
     <form onSubmit={submit} className="space-y-6">
@@ -393,8 +430,67 @@ export function CreateForm({ llmReady, sheetsReady }: { llmReady: boolean; sheet
         </p>
       )}
 
-      <Button type="submit" loading={busy} size="lg">
-        {busy ? "Creating packet…" : "Create packet"}
+      {programMatches && programMatches.length > 0 && form.track && (
+        <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/5 p-4">
+          <div>
+            <p className="text-sm font-medium">
+              {programMatches[0].company} — {programMatches[0].role} already exists under a
+              different program.
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              The program rarely changes the questions, so reusing it keeps one link. Using a
+              packet adds {TRACK_LABEL[form.track as Track]} to it. Its JD, stack and settings stay
+              as they are, and nothing is generated until you press Pull on the packet.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {programMatches.map((m) => (
+              <li
+                key={m.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-3 text-sm"
+              >
+                <span>
+                  <span className="font-medium">{tracksLabel(m.track, m.extraTracks)}</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {YOE_LABEL[m.yoeBucket]} · {m.status === "PUBLISHED" ? "Published" : "Draft"} ·{" "}
+                    {m.questionCount} questions ·{" "}
+                    <Link
+                      href={`/packets/${m.id}`}
+                      target="_blank"
+                      className="text-accent underline underline-offset-2 hover:no-underline"
+                    >
+                      open
+                    </Link>
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  loading={pending === m.id}
+                  onClick={() => send({ action: "blend", packetId: m.id })}
+                >
+                  Use this packet
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            loading={pending === "create"}
+            onClick={() => send({ action: "create" })}
+          >
+            Create new packet anyway
+          </Button>
+        </div>
+      )}
+
+      <Button type="submit" loading={busy && pending === null} disabled={busy} size="lg">
+        {busy && pending === null ? "Creating packet…" : "Create packet"}
       </Button>
       <p className="text-xs text-muted-foreground">
         If a packet already exists for this company · role · experience, new questions are

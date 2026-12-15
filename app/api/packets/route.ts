@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { apiError, guardAdmin, json } from "@/lib/api";
-import { findOrCreatePacket, startGenerationJob } from "@/lib/generation/create";
+import {
+  blendProgram,
+  findOrCreatePacket,
+  findProgramMatches,
+  startGenerationJob,
+} from "@/lib/generation/create";
 import { ALL_SOURCE_IDS } from "@/lib/web-sources";
 import { logActivity } from "@/lib/activity";
 
@@ -18,6 +23,14 @@ const Body = z.object({
   sourceMode: z.enum(["SHEET_ONLY", "SHEET_PLUS_WEB"]),
   webSources: z.array(z.enum(ALL_SOURCE_IDS as [string, ...string[]])).optional(),
   allowHigherCost: z.boolean().optional(),
+  // How to resolve a same company + role packet under another program.
+  // Omitted → if one exists, answer 409 so the admin can choose.
+  resolve: z
+    .discriminatedUnion("action", [
+      z.object({ action: z.literal("create") }),
+      z.object({ action: z.literal("blend"), packetId: z.string().min(1) }),
+    ])
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -26,15 +39,39 @@ export async function POST(req: Request) {
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return apiError(parsed.error.issues[0]?.message ?? "Invalid input");
+  const { resolve, ...input } = parsed.data;
 
-  const { packet, created } = await findOrCreatePacket(parsed.data, guard.user.id);
+  if (resolve?.action === "blend") {
+    // Only blend into a packet that's actually offered for this request.
+    const matches = await findProgramMatches(input);
+    if (!matches.some((m) => m.id === resolve.packetId)) {
+      return apiError("That packet isn't a same company + role match for another program.", 400);
+    }
+    const packet = await blendProgram(resolve.packetId, input.track);
+    await logActivity({
+      actorEmail: guard.user.email,
+      action: "PROGRAM_BLENDED",
+      packet,
+      detail: `Added ${input.track} (requested ${input.yoeBucket})`,
+    });
+    return json({ packetId: packet.id, slug: packet.slug, blended: true });
+  }
+
+  if (!resolve) {
+    const matches = await findProgramMatches(input);
+    if (matches.length) {
+      return json({ code: "PROGRAM_MATCH", matches }, { status: 409 });
+    }
+  }
+
+  const { packet, created } = await findOrCreatePacket(input, guard.user.id);
   const jobStarted = await startGenerationJob(packet.id, guard.user.id);
   await logActivity({
     actorEmail: guard.user.email,
     // An existing packet reached through Create is an append, not a creation.
     action: created ? "PACKET_CREATED" : "GENERATION_STARTED",
     packet,
-    detail: `${parsed.data.track} · ${parsed.data.yoeBucket} · ${parsed.data.sourceMode}`,
+    detail: `${input.track} · ${input.yoeBucket} · ${input.sourceMode}`,
   });
 
   return json({

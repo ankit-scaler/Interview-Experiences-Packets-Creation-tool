@@ -31,6 +31,7 @@ const TONE: Record<AdminAction, string> = {
   QUESTION_ADDED: "bg-warning/10 text-warning",
   QUESTION_EDITED: "bg-warning/10 text-warning",
   PREP_EDITED: "bg-warning/10 text-warning",
+  PROGRAM_BLENDED: "bg-accent/10 text-accent",
   PACKET_UNPUBLISHED: "bg-destructive/10 text-destructive",
   PACKET_DELETED: "bg-destructive/10 text-destructive",
   ROUND_DELETED: "bg-destructive/10 text-destructive",

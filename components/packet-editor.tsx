@@ -17,6 +17,7 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +27,7 @@ import { AddOnsEditor } from "@/components/addons-editor";
 import { PrepEditor } from "@/components/prep-editor";
 import { CopyLinkButton } from "@/components/copy-link-button";
 import { GenerationProgress } from "@/components/generation-progress";
-import { TRACK_LABEL, YOE_LABEL } from "@/lib/labels";
+import { tracksLabel, YOE_LABEL } from "@/lib/labels";
 import { splitTopic, joinTopic } from "@/lib/topic";
 import { formatUsd, formatDateTime, cn } from "@/lib/utils";
 import { moveId } from "@/lib/sections";
@@ -59,6 +60,7 @@ interface PData {
   company: string;
   role: string;
   track: "ACADEMY" | "DEVOPS" | "AIML" | "DSML";
+  extraTracks: ("ACADEMY" | "DEVOPS" | "AIML" | "DSML")[];
   yoeBucket: "LT2" | "B2_5" | "GT5";
   stack: string | null;
   location: string;
@@ -119,6 +121,35 @@ export function PacketEditor({
   const [error, setError] = useState<string | null>(null);
   const canOverrideCost = viewerEmail?.toLowerCase() === COST_OVERRIDE_EMAIL;
   const [resetOpen, setResetOpen] = useState(false);
+
+  // Packet name (company — role). Editable; the learner link never changes.
+  const [name, setName] = useState({ company: packet.company, role: packet.role });
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(name);
+  const [nameError, setNameError] = useState<{ message: string; packetId?: string } | null>(null);
+  async function saveName() {
+    setNameError(null);
+    const next = { company: draftName.company.trim(), role: draftName.role.trim() };
+    if (next.company === name.company && next.role === name.role) {
+      setEditingName(false);
+      return;
+    }
+    await run("rename", async () => {
+      const res = await fetch(`/api/packets/${packet.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setNameError({ message: d.error || "Could not rename the packet", packetId: d.packetId });
+        return;
+      }
+      setName(next);
+      setEditingName(false);
+      router.refresh();
+    });
+  }
 
   // Collapsed round ids, remembered per packet. Storage can be blocked — then
   // everything just starts expanded.
@@ -206,17 +237,82 @@ export function PacketEditor({
         <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight">
-                {packet.company} — {packet.role}
-              </h1>
+              {editingName ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    aria-label="Company"
+                    className="h-8 w-44"
+                    value={draftName.company}
+                    disabled={busy !== null}
+                    onChange={(e) => setDraftName((d) => ({ ...d, company: e.target.value }))}
+                  />
+                  <span className="text-muted-foreground">—</span>
+                  <Input
+                    aria-label="Role"
+                    className="h-8 w-56"
+                    value={draftName.role}
+                    disabled={busy !== null}
+                    onChange={(e) => setDraftName((d) => ({ ...d, role: e.target.value }))}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={busy !== null || draftName.company.trim().length < 2 || draftName.role.trim().length < 2}
+                    loading={busy === "rename"}
+                    onClick={saveName}
+                  >
+                    Save
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setEditingName(false);
+                      setNameError(null);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <h1 className="text-xl font-semibold tracking-tight">
+                    {name.company} — {name.role}
+                  </h1>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Edit packet name"
+                    title="Edit company / role (the learner link stays the same)"
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setDraftName(name);
+                      setNameError(null);
+                      setEditingName(true);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                </>
+              )}
               {status === "PUBLISHED" ? (
                 <Badge variant="success">Published</Badge>
               ) : (
                 <Badge variant="warning">Draft</Badge>
               )}
             </div>
+            {nameError && (
+              <p className="mt-1 text-xs text-destructive">
+                {nameError.message}{" "}
+                {nameError.packetId && (
+                  <Link href={`/packets/${nameError.packetId}`} className="underline underline-offset-2">
+                    open it
+                  </Link>
+                )}
+              </p>
+            )}
             <p className="mt-1 text-xs text-muted-foreground">
-              {TRACK_LABEL[packet.track]} · {YOE_LABEL[packet.yoeBucket]}
+              {tracksLabel(packet.track, packet.extraTracks)} · {YOE_LABEL[packet.yoeBucket]}
               {packet.stack ? ` · ${packet.stack}` : ""} · {packet.location} ·{" "}
               {packet.sourceMode === "SHEET_PLUS_WEB" ? "Sheet + web" : "Sheet only"}
             </p>
@@ -331,7 +427,7 @@ export function PacketEditor({
 
       <ResetPacketDialog
         packetId={packet.id}
-        company={packet.company}
+        company={name.company}
         open={resetOpen}
         onClose={() => setResetOpen(false)}
         onDone={() => {

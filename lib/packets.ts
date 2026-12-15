@@ -21,6 +21,7 @@ export async function listPackets() {
     company: p.company,
     role: p.role,
     track: p.track,
+    extraTracks: p.extraTracks,
     yoeBucket: p.yoeBucket,
     stack: p.stack,
     status: p.status,

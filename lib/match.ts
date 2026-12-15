@@ -84,3 +84,11 @@ export function roundKeyOrder(key: string): number {
   if (key === "hr") return 90;
   return 50;
 }
+
+/** Problem URL in a question: "Problem link: <url>" or a bare LeetCode / GfG link. */
+export function extractProblemLink(text: string): string | null {
+  const m = text.match(/problem link\s*:?\s*(https?:\/\/\S+)/i);
+  if (m) return m[1];
+  const m2 = text.match(/(https?:\/\/(?:leetcode\.com|(?:www\.)?geeksforgeeks\.org)\/\S+)/i);
+  return m2 ? m2[1] : null;
+}

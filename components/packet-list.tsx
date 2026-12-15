@@ -7,7 +7,7 @@ import type { PacketListItem } from "@/lib/packets";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { CopyLinkButton } from "@/components/copy-link-button";
-import { TRACK_LABEL, YOE_LABEL } from "@/lib/labels";
+import { tracksLabel, YOE_LABEL } from "@/lib/labels";
 import { formatUsd, formatDate } from "@/lib/utils";
 
 const FILTERS = ["All", "Draft", "Published"] as const;
@@ -25,7 +25,7 @@ export function PacketList({ packets, appUrl }: { packets: PacketListItem[]; app
       return (
         p.company.toLowerCase().includes(needle) ||
         p.role.toLowerCase().includes(needle) ||
-        TRACK_LABEL[p.track].toLowerCase().includes(needle)
+        tracksLabel(p.track, p.extraTracks).toLowerCase().includes(needle)
       );
     });
   }, [packets, q, filter]);
@@ -81,7 +81,7 @@ export function PacketList({ packets, appUrl }: { packets: PacketListItem[]; app
                   )}
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {TRACK_LABEL[p.track]} · {YOE_LABEL[p.yoeBucket]}
+                  {tracksLabel(p.track, p.extraTracks)} · {YOE_LABEL[p.yoeBucket]}
                   {p.stack ? ` · ${p.stack}` : ""} · {p.roundCount} rounds · {p.questionCount}{" "}
                   questions · {p.readCount} readers · {formatUsd(p.costUsd)} ·{" "}
                   {formatDate(p.lastGeneratedAt ?? p.updatedAt)}

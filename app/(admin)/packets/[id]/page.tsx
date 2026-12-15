@@ -40,6 +40,7 @@ export default async function PacketEditorPage({
         company: packet.company,
         role: packet.role,
         track: packet.track,
+        extraTracks: packet.extraTracks,
         yoeBucket: packet.yoeBucket,
         stack: packet.stack,
         location: packet.location,

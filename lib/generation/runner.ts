@@ -1,8 +1,9 @@
-import type { GenerationJob, JobStep, Packet } from "@prisma/client";
+import type { GenerationJob, JobStep, Packet, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { env, hasLlm } from "@/lib/env";
 import { getRepoRows } from "@/lib/sheets/repo";
-import { companyMatches, roleRelevance, roundKey } from "@/lib/match";
+import { companyMatches, extractProblemLink, roleRelevance, roundKey } from "@/lib/match";
+import { packetTracks, trackWatermark } from "@/lib/programs";
 import {
   canonicalRoundName,
   draftRank,
@@ -92,6 +93,8 @@ interface SheetCandidate {
 interface Scratch {
   candidates?: SheetCandidate[];
   maxSheetTs?: number | null;
+  /** Last sheet row seen per program tab (epoch ms), incl. blended programs. */
+  maxSheetTsByTrack?: Record<string, number>;
   keptIds?: number[];
   sheetRounds?: DraftRound[];
   webNote?: string;
@@ -112,13 +115,6 @@ function ctxFromPacket(p: Packet): PacketContext {
     jdText: p.jdText ?? "",
     webSources: p.webSources ?? [],
   };
-}
-
-function extractProblemLink(text: string): string | null {
-  const m = text.match(/problem link\s*:?\s*(https?:\/\/\S+)/i);
-  if (m) return m[1];
-  const m2 = text.match(/(https?:\/\/(?:leetcode\.com|(?:www\.)?geeksforgeeks\.org)\/\S+)/i);
-  return m2 ? m2[1] : null;
 }
 
 /** Hard cap on questions kept per round (build requirement). */
@@ -218,34 +214,45 @@ export async function runStep(jobId: string): Promise<JobStep> {
         //    the nightly cron keeps it fresh, so this is normally instant.
         //  • APPEND ("Pull new questions") → always re-fetch: the whole point is
         //    to pick up questions documented since last time.
+        // A packet can have programs blended in: read every program's tab, each
+        // with its own watermark (a newly blended program starts at 0).
         const maxAgeMinutes = job.kind === "APPEND" ? 0 : 60 * 24;
-        const rows = await getRepoRows(packet.track, { maxAgeMinutes });
-        const watermark = job.kind === "APPEND" ? packet.lastSheetRowDate?.getTime() ?? 0 : 0;
         const candidates: SheetCandidate[] = [];
-        let maxTs = watermark;
-        rows.forEach((r: RepoRow, i) => {
-          if (!companyMatches(packet.company, r.company)) return;
-          if (r.dateAddedTs && r.dateAddedTs > maxTs) maxTs = r.dateAddedTs;
-          if (job.kind === "APPEND" && r.dateAddedTs && r.dateAddedTs <= watermark) return;
-          const rel = roleRelevance(packet.role, r.role, packet.yoeBucket);
-          if (rel === "reject") return;
-          candidates.push({
-            id: i,
-            role: r.role,
-            round: r.round,
-            rkey: roundKey(r.round),
-            question: r.question,
-            relevance: rel,
-            ts: r.dateAddedTs,
-            ref: { jobId: r.jobId, userId: r.userId, email: r.email, date: r.dateAdded, tab: r.tab },
-            relatedTopic: r.relatedTopic,
-            relatedModule: r.relatedModule,
-            extractedLink: extractProblemLink(r.question),
+        const maxByTrack: Record<string, number> = {};
+        let nextId = 0;
+        for (const track of packetTracks(packet)) {
+          // eslint-disable-next-line no-await-in-loop
+          const rows = await getRepoRows(track, { maxAgeMinutes });
+          const watermark = job.kind === "APPEND" ? trackWatermark(track, packet) : 0;
+          let maxTs = watermark;
+          rows.forEach((r: RepoRow) => {
+            if (!companyMatches(packet.company, r.company)) return;
+            if (r.dateAddedTs && r.dateAddedTs > maxTs) maxTs = r.dateAddedTs;
+            if (job.kind === "APPEND" && r.dateAddedTs && r.dateAddedTs <= watermark) return;
+            const rel = roleRelevance(packet.role, r.role, packet.yoeBucket);
+            if (rel === "reject") return;
+            candidates.push({
+              id: nextId++,
+              role: r.role,
+              round: r.round,
+              rkey: roundKey(r.round),
+              question: r.question,
+              relevance: rel,
+              ts: r.dateAddedTs,
+              ref: { jobId: r.jobId, userId: r.userId, email: r.email, date: r.dateAdded, tab: r.tab },
+              relatedTopic: r.relatedTopic,
+              relatedModule: r.relatedModule,
+              extractedLink: extractProblemLink(r.question),
+            });
           });
-        });
-        await save(jobId, { ...scratch, candidates, maxSheetTs: maxTs || null }, next(step), {
-          sheetFound: candidates.length,
-        });
+          if (maxTs) maxByTrack[track] = maxTs;
+        }
+        await save(
+          jobId,
+          { ...scratch, candidates, maxSheetTs: maxByTrack[packet.track] ?? null, maxSheetTsByTrack: maxByTrack },
+          next(step),
+          { sheetFound: candidates.length },
+        );
         await log(job, `Matched ${candidates.length} sheet rows for ${packet.company} / ${packet.role}.`);
         return next(step);
       }
@@ -733,8 +740,42 @@ async function finalize(job: GenerationJob, packet: Packet, scratch: Scratch) {
 
   await db.$transaction(
     async (tx) => {
+      await persistRounds(tx, packet.id, draftRounds, job.kind);
+
+      await tx.packet.update({
+        where: { id: packet.id },
+        data: {
+          lastGeneratedAt: new Date(),
+          lastSheetRowDate: scratch.maxSheetTs
+            ? new Date(scratch.maxSheetTs)
+            : packet.lastSheetRowDate,
+          extraWatermarks: {
+            ...((packet.extraWatermarks ?? {}) as Record<string, number>),
+            ...Object.fromEntries(
+              Object.entries(scratch.maxSheetTsByTrack ?? {}).filter(([t]) => t !== packet.track),
+            ),
+          },
+          jdSummary: scratch.jdSummary || packet.jdSummary,
+        },
+      });
+    },
+    { timeout: 20000 },
+  );
+}
+
+/**
+ * Write draft rounds + questions into a packet: match each draft to an existing
+ * round (or create one in the right place), skip questions already present.
+ * Shared by generation (finalize) and the CSV import.
+ */
+export async function persistRounds(
+  tx: Prisma.TransactionClient,
+  packetId: string,
+  draftRounds: DraftRound[],
+  kind: GenerationJob["kind"],
+) {
     const existingRounds = await tx.round.findMany({
-      where: { packetId: packet.id },
+      where: { packetId },
       include: { questions: { select: { id: true, normalizedText: true, problemLink: true } } },
     });
     // Live view of rounds so each new round is placed against the latest orders.
@@ -760,7 +801,7 @@ async function finalize(job: GenerationJob, packet: Packet, scratch: Scratch) {
         }
         round = await tx.round.create({
           data: {
-            packetId: packet.id,
+            packetId,
             order: plan.order,
             name: dr.name,
             duration: dr.duration ?? null,
@@ -778,7 +819,7 @@ async function finalize(job: GenerationJob, packet: Packet, scratch: Scratch) {
           sheetKey: round.sheetKey,
           isSpillover: round.isSpillover,
         });
-      } else if (job.kind === "INITIAL") {
+      } else if (kind === "INITIAL") {
         await tx.round.update({
           where: { id: round.id },
           data: { name: dr.name, duration: dr.duration ?? null },
@@ -810,7 +851,7 @@ async function finalize(job: GenerationJob, packet: Packet, scratch: Scratch) {
       if (newQuestions.length) {
         await tx.question.createMany({
           data: newQuestions.map((q, i) => ({
-            packetId: packet.id,
+            packetId,
             roundId: round!.id,
             order: startOrder + i,
             source: q.source,
@@ -827,20 +868,6 @@ async function finalize(job: GenerationJob, packet: Packet, scratch: Scratch) {
         });
       }
     }
-
-      await tx.packet.update({
-        where: { id: packet.id },
-        data: {
-          lastGeneratedAt: new Date(),
-          lastSheetRowDate: scratch.maxSheetTs
-            ? new Date(scratch.maxSheetTs)
-            : packet.lastSheetRowDate,
-          jdSummary: scratch.jdSummary || packet.jdSummary,
-        },
-      });
-    },
-    { timeout: 20000 },
-  );
 }
 
 // --- helpers ---------------------------------------------------------------

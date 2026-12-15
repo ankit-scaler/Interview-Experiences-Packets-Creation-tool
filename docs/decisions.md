@@ -52,3 +52,26 @@
 - **Two buttons, not a dropdown.** Why: no menu component exists; avoids a new one. Rejected: dropdown menu.
 - **Mode is saved to `Packet.sourceMode`** by `/regenerate` (body `{ mode }`), not stored on the job. Why: no migration; creation re-runs already update it. Not changed while a job is active. Tradeoff: last pull's choice becomes the packet's mode.
 - **Sheet pull skips web research + JD spillover only**; scope filter, readability, dedupe/merge and round naming still use the LLM on new rows. Why: keeps the same quality checks as creation. Rejected: skipping all LLM steps for true $0 (raw sheet text, no LLM dedupe).
+
+## 2026-11-30 — Same company + role under another program: blend or create
+- **On Create, if a packet has the same company + role under a different program (any YOE), the server returns 409 `PROGRAM_MATCH` and the form lists the matches** with "Use this packet" / "Create new packet anyway". Why: program rarely changes the questions; one link is better. Rejected: silent auto-merge, a pre-submit-only hint.
+- **YOE is ignored for this check**; a blended packet keeps its own YOE. Same program + different YOE still creates a new packet silently (unchanged).
+- **Blend = add the program to `Packet.extraTracks`.** No generation runs and the form's JD/stack/location/source mode are not applied; the admin presses Pull on the packet. Rejected: overwrite or fill-blanks with form values.
+- **Pulls read every attached program's sheet tab**, with per-program watermarks in `Packet.extraWatermarks` (a new program starts at 0, so its existing rows come in on the first pull). Primary `track` + `lastSheetRowDate` unchanged → no backfill. LLM prompt context keeps the primary program.
+- **Exact match now includes blended programs**, so creating AIML / Amazon / AI Engineer again lands on the blended packet.
+- Reset clears `extraWatermarks` but keeps attached programs. CSV reports and tracking tables still show the primary program only.
+
+## 2026-12-15 — Build a packet from a CSV
+- **Create page has two tabs: "From sheet" / "Build with CSV".** CSV: column A = Round, B = Question; the admin enters company, role, program and YOE (a packet needs all four). Check CSV → preview → Create. Rejected: asking only company + role (program/YOE would be placeholders and later sheet pulls would read the wrong tab).
+- **Imported as-is, $0: no LLM, no sheet/web pull.** Source = `MANUAL`. Same deterministic cleaning as sheet rows (inline "Problem link:" extracted). Rejected: readability cleanup, auto-pull after import (admin can press Pull later; it dedupes against the CSV questions).
+- **Round naming follows the sheet pipeline**: R1/Round 1 → "Round N", OA/HM/HR via `canonicalRoundName`, same-kind rows combined (`kindKey`), placed by `draftRank`/`planOrder`. `finalize()`'s round-placement loop was extracted into an exported `persistRounds()` and is shared (behaviour unchanged).
+- **Existing packet (same company + role + program + YOE): the server never writes without `intent=add`.** Preview shows a notice; "Yes, add" merges into it, skipping questions ≥ 0.85 similar to active or deleted (suppressed) ones, as MERGE does (minus its LLM step). Skipped rows are listed in the preview.
+- **No 50-per-round cap on CSV questions** (curated; dropping them silently would surprise) — preview warns above 50. Rejected: capping like the pull.
+- **Not covered:** the cross-program prompt (same company + role under another program) — CSV only checks the exact match.
+- Parser is ~40 lines in `lib/csv-import.ts` (no new library). `lib/csv.ts` (CSV *export*) is untouched.
+
+## 2026-12-15 — Edit a packet's name (company / role) after creation
+- **Full rename, link unchanged.** PATCH `/api/packets/[id]` accepts `company` / `role`; norms are recomputed, so sheet matching and the duplicate check use the new name. The slug is not touched, so shared learner links keep working. Rejected: display-only rename (would leave pulls matching the old name), regenerating the slug (breaks shared links).
+- **Collision guard:** refused with a link if another packet has the same company + role + YOE and shares a program (primary or blended); unique-constraint error is the backstop.
+- **Watermarks reset only when the normalised company/role changes** (not for a casing fix), so the next pull rescans the sheet for the new name; the duplicate check keeps existing questions from being re-added, and LLM tokens are only spent on rows new to the packet.
+- Program and YOE are not editable (they decide which sheet tab is read).
