@@ -7,7 +7,7 @@ import { getPublishedPacket } from "@/lib/packets";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ReadTracker } from "@/components/read-tracker";
 import { FeedbackFab } from "@/components/feedback-fab";
-import { VaultCard, VaultPill } from "@/components/vault-button";
+import { VaultCard } from "@/components/vault-button";
 import { PacketReader } from "@/components/packet-reader";
 import { ReadingProgress } from "@/components/reading-progress";
 import { normalizePrep } from "@/lib/prep";
@@ -69,22 +69,30 @@ export default async function LearnerPacketPage({ params }: { params: { slug: st
   const addOns = normalizeAddOns(packet.addOns);
 
   return (
-    <Shell email={user.email} slug={params.slug}>
+    <Shell email={user.email}>
       <ReadingProgress />
       <ReadTracker slug={params.slug} totalRounds={rounds.length} />
       <div className="mx-auto max-w-[1280px] pb-12 pt-3 sm:pt-4">
         <header>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-warning">Interview packet</p>
-          <h1 className="mt-2 text-balance text-2xl font-extrabold leading-[1.15] tracking-tight sm:text-[34px]">
+          {/* Phones: just the title and one meta line. md and up keeps the full header. */}
+          <p className="hidden text-[11px] font-bold uppercase tracking-[0.14em] text-warning md:block">Interview packet</p>
+          <h1 className="text-balance text-2xl font-extrabold leading-[1.15] tracking-tight sm:text-[34px] md:mt-2">
             {packet.company} — {packet.role}
           </h1>
-          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+          <p className="mt-1.5 text-[13px] text-muted-foreground md:hidden">
+            {rounds.length} {rounds.length === 1 ? "round" : "rounds"} · {questionCount}{" "}
+            {questionCount === 1 ? "question" : "questions"} · {YOE_LABEL[packet.yoeBucket] ?? packet.yoeBucket}
+          </p>
+          <p className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground md:flex">
             <span>{rounds.length} {rounds.length === 1 ? "round" : "rounds"}</span>
             <span>{questionCount} {questionCount === 1 ? "question" : "questions"}</span>
             <span>
               {packet.role} · {YOE_LABEL[packet.yoeBucket] ?? packet.yoeBucket}
             </span>
           </p>
+          <div className="mt-3 md:hidden">
+            <VaultCard slug={params.slug} compact />
+          </div>
         </header>
 
         <div className="mt-6">
@@ -120,27 +128,17 @@ export default async function LearnerPacketPage({ params }: { params: { slug: st
   );
 }
 
-/** `learner` scopes the teal reading palette (globals.css) to this page. */
-function Shell({
-  children,
-  email,
-  slug,
-}: {
-  children: React.ReactNode;
-  email?: string | null;
-  slug?: string;
-}) {
+/** `learner` scopes the reading palette (globals.css) to this page. */
+function Shell({ children, email }: { children: React.ReactNode; email?: string | null }) {
   return (
     <div className="learner flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="flex h-[55px] items-center gap-2 px-4 sm:px-6">
           <ScalerLogo className="h-5 sm:h-[22px]" />
           <div className="ml-auto flex items-center gap-2">
-            {/* Icon-only theme toggle on phones so the Vault pill fits; text label from sm up. */}
-            <ThemeToggle className="sm:hidden" />
-            <ThemeToggle label className="hidden sm:inline-flex" />
-            {slug ? <VaultPill slug={slug} /> : null}
-            {email ? <LearnerMenu email={email} /> : null}
+            {/* Phones: logo + one menu (it holds the theme toggle). md and up: unchanged. */}
+            <ThemeToggle label className="hidden md:inline-flex" />
+            {email ? <LearnerMenu email={email} /> : <ThemeToggle className="md:hidden" />}
           </div>
         </div>
       </header>

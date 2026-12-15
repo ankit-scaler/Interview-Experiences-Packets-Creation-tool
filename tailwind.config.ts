@@ -26,6 +26,15 @@ const config: Config = {
           foreground: "hsl(var(--primary-foreground))",
         },
         subtle: "hsl(var(--subtle))",
+        // Learner page only (defined in the .learner scope): the Vault card and the "Start here" tag.
+        vault: {
+          DEFAULT: "hsl(var(--vault, var(--primary)))",
+          foreground: "hsl(var(--vault-foreground, var(--primary-foreground)))",
+        },
+        highlight: {
+          DEFAULT: "hsl(var(--highlight, var(--accent)))",
+          foreground: "hsl(var(--highlight-foreground, var(--accent-foreground)))",
+        },
         accent: {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",

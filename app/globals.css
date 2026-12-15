@@ -169,49 +169,57 @@
   }
 
   /*
-   * Learner reading surface (/p/[slug]) — teal, from the Figma "Interview Packet
-   * Reader". Scoped so admin pages keep navy + tangerine. Dark values are the
-   * Figma variables; light values were sampled from the light frame. All text
-   * pairs >= 4.5:1.
+   * Learner reading surface (/p/[slug]) — Warm Paper + Forest (picked 2026-12-15,
+   * see docs/design-tokens.md). Scoped so admin pages keep navy + tangerine.
+   * `--accent` stays equal to `--primary` here (rings, links); the orange is
+   * `--highlight`, the Vault card is `--vault`. All text pairs >= 4.5:1.
    */
   .learner {
-    --background: 189 28% 95.1%;
-    --foreground: 195 54.5% 12.9%;
+    --background: 40 47.4% 96.3%;
+    --foreground: 147.3 15.1% 14.3%;
     --card: 0 0% 100%;
-    --card-foreground: 195 54.5% 12.9%;
-    --muted: 191 28.2% 92.4%;
-    --muted-foreground: 193 18% 35.9%;
-    --subtle: 193 28% 90.2%;
-    --border: 190 25.7% 86.3%;
-    --input: 191 23% 76.1%;
-    --primary: 191 78.4% 21.8%;
-    --primary-hover: 191 80.7% 16.3%;
+    --card-foreground: 147.3 15.1% 14.3%;
+    --muted: 42.9 38.9% 92.9%;
+    --muted-foreground: 140 6.2% 38%;
+    --subtle: 42.4 36.2% 90.8%;
+    --border: 42 26.3% 85.1%;
+    --input: 44.4 22% 75.9%;
+    --primary: 142.8 64.2% 24.1%;
+    --primary-hover: 143.8 61.2% 20.2%;
     --primary-foreground: 0 0% 100%;
-    --accent: 191 78.4% 21.8%;
+    --accent: 142.8 64.2% 24.1%;
     --accent-foreground: 0 0% 100%;
-    --success: 140 60.9% 26.1%;
-    --warning: 25 87.2% 33.7%;
-    --ring: 191 78.4% 21.8%;
+    --success: 142.8 64.2% 24.1%;
+    --warning: 18.1 85.8% 38.6%;
+    --ring: 142.8 64.2% 24.1%;
+    --vault: 143.8 61.2% 20.2%;
+    --vault-foreground: 46.2 35.1% 92.7%;
+    --highlight: 17.5 88.3% 40.4%;
+    --highlight-foreground: 0 0% 100%;
   }
 
   .dark .learner {
-    --background: 194 63.6% 6.5%;
-    --foreground: 189 41.9% 93.9%;
-    --card: 195 51.9% 10.6%;
-    --card-foreground: 189 41.9% 93.9%;
-    --muted: 194 56.1% 16.1%;
-    --muted-foreground: 192 24.6% 72.9%;
-    --subtle: 195 48.1% 15.9%;
-    --border: 195 42.6% 18.4%;
-    --input: 193 37.3% 26.3%;
-    --primary: 188 73% 63.7%;
-    --primary-hover: 188 74.6% 73.7%;
-    --primary-foreground: 192 90.9% 8.6%;
-    --accent: 188 73% 63.7%;
-    --accent-foreground: 192 90.9% 8.6%;
-    --success: 140 57.2% 71.6%;
-    --warning: 32 100% 73.9%;
-    --ring: 188 73% 63.7%;
+    --background: 150 16.7% 7.1%;
+    --foreground: 120 17.2% 94.3%;
+    --card: 146.7 16.4% 10.8%;
+    --card-foreground: 120 17.2% 94.3%;
+    --muted: 144 16.1% 12.2%;
+    --muted-foreground: 137.6 9.5% 64.9%;
+    --subtle: 145 16.2% 14.5%;
+    --border: 142.5 16% 19.6%;
+    --input: 138.9 14.1% 26.5%;
+    --primary: 141.9 69.2% 58%;
+    --primary-hover: 141.7 76.6% 73.1%;
+    --primary-foreground: 144.9 80.4% 10%;
+    --accent: 141.9 69.2% 58%;
+    --accent-foreground: 144.9 80.4% 10%;
+    --success: 141.7 76.6% 73.1%;
+    --warning: 27 96% 61%;
+    --ring: 141.9 69.2% 58%;
+    --vault: 145.2 35.6% 17.1%;
+    --vault-foreground: 120 17.2% 94.3%;
+    --highlight: 27 96% 61%;
+    --highlight-foreground: 25.7 100% 8.2%;
   }
 }
 

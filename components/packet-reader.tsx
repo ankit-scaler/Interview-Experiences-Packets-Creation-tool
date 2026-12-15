@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, BookOpen, Check, ExternalLink, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ExternalLink, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { splitTopic } from "@/lib/topic";
 import {
@@ -15,6 +15,8 @@ import { ROUND_DONE_EVENT, loadDone } from "@/components/read-tracker";
 import { Markdown } from "@/components/markdown";
 import { PrepTracker } from "@/components/prep-tracker";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SectionSwitcher, type SwitcherItem } from "@/components/section-switcher";
+import { neighbors, orderedViews } from "@/lib/reader-nav";
 
 export interface ReaderRound {
   id: string;
@@ -209,7 +211,7 @@ export function PacketReader({
   // From the kit / Add-Ons (-1) "next" is the first round.
   const next = rounds[activeIdx + 1];
   const nextCard = next && (
-    <div className="mt-6 flex justify-end">
+    <div className="mt-6 hidden justify-end md:flex">
       <button
         type="button"
         onClick={() => goTo(activeIdx + 1)}
@@ -224,16 +226,62 @@ export function PacketReader({
     </div>
   );
 
+  // Phone: sticky switcher + pager share one ordered list (Prep Kit → Add-ons → rounds).
+  const order = orderedViews({ hasPrep, hasAddOns, roundCount: rounds.length });
+  const viewLabel = (v: ReaderView) =>
+    v === "prep" ? "Preparatory Kit" : v === "addons" ? "Add-Ons" : roundLabel(rounds[v], v);
+  const switcherItems: SwitcherItem[] = order.map((v) =>
+    v === "prep"
+      ? { view: v, group: "prepare", label: viewLabel(v), pct: prepPct, tag: prepPct === 0 ? "Start here" : undefined }
+      : v === "addons"
+        ? { view: v, group: "prepare", label: viewLabel(v), pct: 0 }
+        : {
+            view: v,
+            group: "rounds",
+            label: viewLabel(v),
+            pct: done.has(rounds[v].id) ? 100 : 0,
+            count: rounds[v].questions.length,
+          },
+  );
+  const { prev: prevView, next: nextView } = neighbors(order, view);
+  const pager = view !== null && (prevView !== null || nextView !== null) && (
+    <div className="mt-6 flex items-stretch gap-2 md:hidden">
+      {prevView !== null && (
+        <button
+          type="button"
+          onClick={() => goTo(prevView)}
+          aria-label={`Previous: ${viewLabel(prevView)}`}
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-lg border border-border bg-card transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+      )}
+      {nextView !== null && (
+        <button
+          type="button"
+          onClick={() => goTo(nextView)}
+          className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg bg-primary px-4 text-left text-[15px] font-bold text-primary-foreground transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <span className="min-w-0 truncate">Next: {viewLabel(nextView)}</span>
+          <ArrowRight className="h-4 w-4 shrink-0" />
+        </button>
+      )}
+    </div>
+  );
+
   if (!hasPrep && !hasAddOns && !round) return null;
 
   return (
     <div
       ref={topRef}
-      className="scroll-mt-20 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[240px_minmax(0,1fr)_220px]"
+      className="scroll-mt-32 md:scroll-mt-20 md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-8 lg:grid-cols-[240px_minmax(0,1fr)_220px]"
     >
-      {/* Rail — stepper on desktop (grouped, connected nodes), swipe row on phone. Stays visible in every view. */}
-      <nav aria-label="Packet sections" className="md:sticky md:top-20 md:self-start">
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:block md:overflow-visible md:px-0 md:pb-0">
+      {/* Phone: sticky switcher + sections sheet replace the rail. */}
+      <SectionSwitcher items={switcherItems} view={view} roundCount={rounds.length} slug={slug} onSelect={goTo} />
+
+      {/* Rail — stepper on desktop (grouped, connected nodes). Phones use the switcher above. */}
+      <nav aria-label="Packet sections" className="hidden md:sticky md:top-20 md:block md:self-start">
+        <div className="md:block">
           {(hasPrep || hasAddOns) && <p className={GROUP_LABEL}>Prepare</p>}
           {(hasPrep || hasAddOns) && (
             <div className={GROUP}>
@@ -291,24 +339,26 @@ export function PacketReader({
             <Skeleton className="h-64 w-full" />
           </section>
         ) : view === "prep" && prep ? (
-          <section className="mt-5 max-w-[760px] md:mt-0">
+          <section className="mt-4 max-w-[760px] md:mt-0">
             <h2 className="text-[26px] font-extrabold leading-tight tracking-tight">Preparatory Kit</h2>
             <div ref={prepRef} className="mt-4">
               <Markdown source={prep} large />
             </div>
             <PrepTracker slug={slug} targetRef={prepRef} />
             {nextCard}
+            {pager}
           </section>
         ) : view === "addons" && addOns ? (
-          <section className="mt-5 max-w-[760px] md:mt-0">
+          <section className="mt-4 max-w-[760px] md:mt-0">
             <h2 className="text-[26px] font-extrabold leading-tight tracking-tight">Interview Companion Add-Ons</h2>
             <div className="mt-4">
               <Markdown source={addOns} large />
             </div>
             {nextCard}
+            {pager}
           </section>
         ) : round ? (
-          <section className="mt-5 max-w-[760px] md:mt-0">
+          <section className="mt-4 max-w-[760px] md:mt-0">
             <h2 className="text-[26px] font-extrabold leading-tight tracking-tight">{roundLabel(round, activeIdx)}</h2>
             <p className="mb-5 mt-1 text-[13px] text-muted-foreground">
               {round.questions.length} {round.questions.length === 1 ? "question" : "questions"}
@@ -375,6 +425,7 @@ export function PacketReader({
             {/* End-of-round marker for reading progress. */}
             <div ref={endRef} aria-hidden className="h-px" />
             {nextCard}
+            {pager}
           </section>
         ) : null}
       </div>

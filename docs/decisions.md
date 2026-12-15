@@ -80,3 +80,9 @@
 - **Phones get a "Vault ↗" pill in the sticky top bar; the bottom-of-page card is removed on phones.** Why: at the end of the page most readers never reach it. Desktop/tablet (`md`+) unchanged — the rail card stays. Rejected: slim banner under the title (scrolls away), pill + bottom card (two entry points for one link).
 - Same `log(slug)` click logging as the card, so vault-click tracking still counts it.
 - Below `sm` the theme toggle uses its existing icon-only variant so logo + toggle + pill + account icon fit at ~360px; the text label returns from `sm` up.
+
+## 2026-12-15 — Learner page: phone restructure (Direction 3, Warm Paper + Forest)
+- Decision: phones (<md) get a sticky section switcher (‹ current ▾ ›) with a Radix bottom sheet, a per-view pager, a compact Vault card under the title (~110px vs ~138px), theme toggle moved into the account menu. Desktop layout unchanged. New palette applies to the whole learner page (`.learner` tokens); `--accent` stays = `--primary`; new `vault` and `highlight` tokens.
+- Order follows the app: Prep Kit → Add-ons → Rounds (the mock had Add-ons last).
+- Supersedes the top-bar Vault pill (removed).
+- Rejected: swipe-row chips (cluttered), separate orange accent (would recolour rings/links), new animation lib.

@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import { signOut } from "next-auth/react";
-import { LogOut, User } from "lucide-react";
+import { useTheme } from "next-themes";
+import { LogOut, Moon, Sun, User } from "lucide-react";
 
 export function LearnerMenu({ email }: { email?: string | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  // On phones the theme toggle lives in this menu (the top bar only has the logo + menu).
+  const { resolvedTheme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const isDark = mounted && resolvedTheme === "dark";
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -31,6 +37,14 @@ export function LearnerMenu({ email }: { email?: string | null }) {
           {email && (
             <p className="truncate px-2 py-2 text-xs text-muted-foreground">{email}</p>
           )}
+          <button
+            type="button"
+            onClick={() => setTheme(isDark ? "light" : "dark")}
+            className="flex w-full items-center gap-2 rounded px-2 py-2 text-left hover:bg-subtle md:hidden"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            <span className={mounted ? undefined : "invisible"}>{isDark ? "Light mode" : "Dark mode"}</span>
+          </button>
           <button
             type="button"
             onClick={() => signOut({ callbackUrl: "/signin" })}
