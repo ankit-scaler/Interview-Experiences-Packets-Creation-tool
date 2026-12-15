@@ -377,7 +377,6 @@ export function PacketReader({
             {nextCard}
           </section>
         ) : null}
-        {footer && <div className="mt-8 md:hidden">{footer}</div>}
       </div>
 
       {/* Context panel — outline for the kit, topic filters / round info for a round. */}

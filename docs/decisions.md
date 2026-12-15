@@ -75,3 +75,8 @@
 - **Collision guard:** refused with a link if another packet has the same company + role + YOE and shares a program (primary or blended); unique-constraint error is the backstop.
 - **Watermarks reset only when the normalised company/role changes** (not for a casing fix), so the next pull rescans the sheet for the new name; the duplicate check keeps existing questions from being re-added, and LLM tokens are only spent on rows new to the packet.
 - Program and YOE are not editable (they decide which sheet tab is read).
+
+## 2026-12-15 — Interview Vault link: top-bar pill on mobile
+- **Phones get a "Vault ↗" pill in the sticky top bar; the bottom-of-page card is removed on phones.** Why: at the end of the page most readers never reach it. Desktop/tablet (`md`+) unchanged — the rail card stays. Rejected: slim banner under the title (scrolls away), pill + bottom card (two entry points for one link).
+- Same `log(slug)` click logging as the card, so vault-click tracking still counts it.
+- Below `sm` the theme toggle uses its existing icon-only variant so logo + toggle + pill + account icon fit at ~360px; the text label returns from `sm` up.

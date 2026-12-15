@@ -7,7 +7,7 @@ import { getPublishedPacket } from "@/lib/packets";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ReadTracker } from "@/components/read-tracker";
 import { FeedbackFab } from "@/components/feedback-fab";
-import { VaultCard } from "@/components/vault-button";
+import { VaultCard, VaultPill } from "@/components/vault-button";
 import { PacketReader } from "@/components/packet-reader";
 import { ReadingProgress } from "@/components/reading-progress";
 import { normalizePrep } from "@/lib/prep";
@@ -69,7 +69,7 @@ export default async function LearnerPacketPage({ params }: { params: { slug: st
   const addOns = normalizeAddOns(packet.addOns);
 
   return (
-    <Shell email={user.email}>
+    <Shell email={user.email} slug={params.slug}>
       <ReadingProgress />
       <ReadTracker slug={params.slug} totalRounds={rounds.length} />
       <div className="mx-auto max-w-[1280px] pb-12 pt-3 sm:pt-4">
@@ -121,14 +121,25 @@ export default async function LearnerPacketPage({ params }: { params: { slug: st
 }
 
 /** `learner` scopes the teal reading palette (globals.css) to this page. */
-function Shell({ children, email }: { children: React.ReactNode; email?: string | null }) {
+function Shell({
+  children,
+  email,
+  slug,
+}: {
+  children: React.ReactNode;
+  email?: string | null;
+  slug?: string;
+}) {
   return (
     <div className="learner flex min-h-screen flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-md">
         <div className="flex h-[55px] items-center gap-2 px-4 sm:px-6">
           <ScalerLogo className="h-5 sm:h-[22px]" />
           <div className="ml-auto flex items-center gap-2">
-            <ThemeToggle label />
+            {/* Icon-only theme toggle on phones so the Vault pill fits; text label from sm up. */}
+            <ThemeToggle className="sm:hidden" />
+            <ThemeToggle label className="hidden sm:inline-flex" />
+            {slug ? <VaultPill slug={slug} /> : null}
             {email ? <LearnerMenu email={email} /> : null}
           </div>
         </div>

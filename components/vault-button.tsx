@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 const VAULT_URL = "https://scaler-ie.vercel.app/";
 
@@ -30,5 +30,20 @@ export function VaultCard({ slug }: { slug?: string }) {
         <ArrowRight className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-[3px]" />
       </button>
     </div>
+  );
+}
+
+/** Phone-only Vault link for the sticky top bar (desktop uses the rail card). Same click logging. */
+export function VaultPill({ slug }: { slug?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label="Open Interview Vault (new tab)"
+      onClick={() => log(slug)}
+      className="inline-flex h-9 items-center gap-1 rounded-md bg-primary px-3 text-[13px] font-bold text-primary-foreground transition-[filter] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+    >
+      Vault
+      <ArrowUpRight className="h-3.5 w-3.5" />
+    </button>
   );
 }
